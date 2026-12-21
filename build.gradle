@@ -65,5 +65,8 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // 운영(Dockerfile TZ=Asia/Seoul)과 같은 시간대로 테스트. CI 러너(UTC)에서 KST 00~09시에
+    // 테스트의 LocalDate.now()와 앱의 KstTime.today()가 하루 어긋나 실패하는 문제 방지
+    systemProperty 'user.timezone', 'Asia/Seoul'
 }
 

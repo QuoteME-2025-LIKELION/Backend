@@ -227,7 +227,9 @@ public class GroupService {
             throw new GlobalException("400-5", "처리할 수 없는 초대입니다.");
         }
 
-        Group group = req.getGroup();
+        // 링크 가입과 같은 그룹 행 락으로 정원 초과 경쟁 방지
+        Group group = groupRepository.findByIdForUpdate(req.getGroup().getId())
+                .orElseThrow(() -> new GlobalException("404", "그룹을 찾을 수 없습니다."));
         if (groupMemberRepository.countByGroup(group) >= MAX_GROUP_MEMBERS) {
             throw new GlobalException("400-1", CAPACITY_ERROR);
         }
@@ -373,6 +375,8 @@ public class GroupService {
         }
 
         if (!groupMemberRepository.existsByGroupAndMember(group, joinReq.getRequester())) {
+            // 링크 가입과 같은 그룹 행 락으로 정원 초과 경쟁 방지
+            groupRepository.findByIdForUpdate(group.getId());
             validateGroupCapacity(group);
             groupMemberRepository.save(GroupMember.builder().group(group).member(joinReq.getRequester()).build());
         }
@@ -491,6 +495,7 @@ public class GroupService {
         }
 
         notificationRepository.deleteAllTargetingGroup(groupId);
+        groupInviteLinkRepository.deleteAllByGroup(group);
         groupRepository.delete(group);
     }
 }

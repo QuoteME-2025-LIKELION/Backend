@@ -41,7 +41,7 @@ public class NotificationService {
 
     // 알림 타입 → 카테고리 매핑
     private static final Map<String, List<String>> CATEGORY_TYPES = Map.of(
-            "GROUP",  List.of("GROUP_INVITE", "GROUP_JOIN_REQUEST", "GROUP_ACCEPT", "GROUP_REJECT", "GROUP_LEAVE", "GROUP_MOTTO"),
+            "GROUP",  List.of("GROUP_INVITE", "GROUP_JOIN_REQUEST", "GROUP_JOIN", "GROUP_ACCEPT", "GROUP_REJECT", "GROUP_LEAVE", "GROUP_MOTTO"),
             "FRIEND", List.of("FRIEND_REQUEST", "FRIEND_ACCEPTED", "FRIEND_REJECTED", "POKE"),
             "TAG",    List.of("TAG", "TAG_REQUEST", "TAG_ACCEPTED")
     );

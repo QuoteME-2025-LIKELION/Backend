@@ -193,6 +193,7 @@ public class ProfileService {
                 group.setLeader(successor.get());
             } else {
                 notificationRepository.deleteAllTargetingGroup(group.getId());
+                groupInviteLinkRepository.deleteAllByGroup(group);
                 groupRepository.delete(group);
             }
         }

@@ -53,8 +53,18 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     void deleteAllTargetingQuotesOf(@Param("author") Member author);
 
     @Modifying
-    @Query("DELETE FROM Notification n WHERE n.type IN ('GROUP_INVITE', 'GROUP_JOIN_REQUEST') AND n.targetId = :groupId")
+    @Query("DELETE FROM Notification n WHERE n.type IN ('GROUP_INVITE', 'GROUP_JOIN_REQUEST', 'GROUP_JOIN') AND n.targetId = :groupId")
     void deleteAllTargetingGroup(@Param("groupId") Long groupId);
+
+    // 링크로 그룹에 가입하면 그 그룹의 대기 중 초대(내가 받은)·가입 요청(내가 보낸) 알림 삭제
+    @Modifying
+    @Query("""
+            DELETE FROM Notification n
+            WHERE n.targetId = :groupId
+              AND ((n.type = 'GROUP_INVITE' AND n.receiver = :member)
+                OR (n.type = 'GROUP_JOIN_REQUEST' AND n.sender = :member))
+            """)
+    void deletePendingGroupRequestNotifications(@Param("member") Member member, @Param("groupId") Long groupId);
 
     // 신청 취소 시 상대에게 간 알림 삭제
     @Modifying

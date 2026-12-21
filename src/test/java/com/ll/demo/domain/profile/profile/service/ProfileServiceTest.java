@@ -52,6 +52,9 @@ class ProfileServiceTest {
     @Mock private PokeRepository pokeRepository;
     @Mock private com.ll.demo.domain.member.member.repository.MemberSocialAccountRepository memberSocialAccountRepository;
     @Mock private com.ll.demo.domain.push.repository.DeviceTokenRepository deviceTokenRepository;
+    @Mock private com.ll.demo.domain.report.repository.QuoteReportRepository quoteReportRepository;
+    @Mock private com.ll.demo.domain.block.repository.MemberBlockRepository memberBlockRepository;
+    @Mock private com.ll.demo.domain.group.group.repository.GroupInviteLinkRepository groupInviteLinkRepository;
 
     @InjectMocks
     private ProfileService profileService;

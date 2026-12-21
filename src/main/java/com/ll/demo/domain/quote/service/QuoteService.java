@@ -209,6 +209,10 @@ public class QuoteService {
     }
 
     public QuoteListDto getQuoteList(Member currentUser, LocalDate date, Long groupId) {
+        // 차단 관계 회원·신고한 명언은 1회씩 조회해 메모리에서 제외
+        Set<Long> hiddenMemberIds = memberAccessService.findHiddenMemberIds(currentUser.getId());
+        Set<Long> reportedQuoteIds = quoteReportRepository.findReportedQuoteIds(currentUser.getId());
+
         // 다른 사람 명언 (그룹 필터 or 친구 필터)
         List<Member> targetMembers;
         if (groupId != null) {
@@ -220,12 +224,17 @@ public class QuoteService {
             if (groupMembers.stream().noneMatch(m -> m.getId().equals(currentUser.getId()))) {
                 throw new GlobalException("403", "그룹 멤버가 아닙니다.");
             }
+            // 같은 그룹이어도 차단 관계면 피드에서만 숨김 (그룹에서 내보내지 않음)
             targetMembers = groupMembers.stream()
                     .filter(m -> !m.getId().equals(currentUser.getId()))
+                    .filter(MemberAccessService::isExposable)
+                    .filter(m -> !hiddenMemberIds.contains(m.getId()))
                     .toList();
         } else {
             targetMembers = friendshipRepository.findAllByMemberAndStatus(currentUser, FriendshipStatus.ACCEPTED).stream()
                     .map(Friendship::getFriend)
+                    .filter(MemberAccessService::isExposable)
+                    .filter(m -> !hiddenMemberIds.contains(m.getId()))
                     .toList();
         }
 
@@ -252,6 +261,7 @@ public class QuoteService {
                 quotes.stream()
                         .filter(q -> !q.getAuthor().getId().equals(currentUser.getId()))
                         .filter(q -> targetMembers.contains(q.getAuthor()))
+                        .filter(q -> !reportedQuoteIds.contains(q.getId()))
                         .toList(),
                 currentUser.getId());
 
@@ -328,7 +338,19 @@ public class QuoteService {
     }
 
     public List<QuoteResponse> findLikedQuotes(Long memberId) {
-        return toArchiveResponses(memberId, quoteRepository.findQuotesLikedByMember(memberId));
+        return toArchiveResponses(memberId, excludeReported(memberId, quoteRepository.findQuotesLikedByMember(memberId)));
+    }
+
+    // 내가 신고한 명언은 내 목록에서 숨김
+    private List<Quote> excludeReported(Long memberId, List<Quote> quotes) {
+        if (quotes.isEmpty()) {
+            return quotes;
+        }
+        Set<Long> reportedQuoteIds = quoteReportRepository.findReportedQuoteIds(memberId);
+        if (reportedQuoteIds.isEmpty()) {
+            return quotes;
+        }
+        return quotes.stream().filter(q -> !reportedQuoteIds.contains(q.getId())).toList();
     }
 
     public List<QuoteResponse> findMyQuotesByDate(Long memberId, LocalDate date) {
@@ -369,7 +391,7 @@ public class QuoteService {
     }
 
     public List<QuoteResponse> findBookmarkedQuotes(Long memberId) {
-        return toArchiveResponses(memberId, bookmarkRepository.findQuotesByMemberId(memberId));
+        return toArchiveResponses(memberId, excludeReported(memberId, bookmarkRepository.findQuotesByMemberId(memberId)));
     }
 
     // 명언 작성일 기준 월별 북마크 조회, month가 없으면 전체
@@ -377,8 +399,8 @@ public class QuoteService {
         if (month == null) {
             return findBookmarkedQuotes(memberId);
         }
-        return toArchiveResponses(memberId, bookmarkRepository.findQuotesByMemberIdAndQuoteCreateDate(
-                memberId, month.atDay(1).atStartOfDay(), month.plusMonths(1).atDay(1).atStartOfDay()));
+        return toArchiveResponses(memberId, excludeReported(memberId, bookmarkRepository.findQuotesByMemberIdAndQuoteCreateDate(
+                memberId, month.atDay(1).atStartOfDay(), month.plusMonths(1).atDay(1).atStartOfDay())));
     }
 
     // 태그
@@ -574,9 +596,19 @@ public class QuoteService {
             }
         }
 
+        // 차단 관계 작성자와 내가 신고한 명언 제외 (각 1회 조회)
+        Set<Long> hiddenMemberIds = memberAccessService.findHiddenMemberIds(memberId);
+        authorIds = authorIds.stream().filter(id -> !hiddenMemberIds.contains(id)).toList();
+        if (authorIds.isEmpty()) {
+            return PagedResponse.empty("아직 아무도 명언을 작성하지 않았어요");
+        }
+
         LocalDateTime start = date.atStartOfDay();
         LocalDateTime end = date.plusDays(1).atStartOfDay();
-        List<Quote> quotes = quoteRepository.findFeedQuotes(authorIds, start, end);
+        Set<Long> reportedQuoteIds = quoteReportRepository.findReportedQuoteIds(memberId);
+        List<Quote> quotes = quoteRepository.findFeedQuotes(authorIds, start, end).stream()
+                .filter(q -> !reportedQuoteIds.contains(q.getId()))
+                .toList();
 
         if (quotes.isEmpty()) {
             return PagedResponse.empty("아직 아무도 명언을 작성하지 않았어요");

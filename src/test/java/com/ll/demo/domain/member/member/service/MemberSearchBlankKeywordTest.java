@@ -21,6 +21,7 @@ class MemberSearchBlankKeywordTest {
     @Mock private MemberRepository memberRepository;
     @Mock private GroupMemberRepository groupMemberRepository;
     @Mock private GroupRepository groupRepository;
+    @Mock private com.ll.demo.domain.block.service.BlockService blockService;
     @InjectMocks private MemberService memberService;
 
     @ParameterizedTest

@@ -169,8 +169,12 @@ public class MemberService {
         Set<Member> combinedMembers = new HashSet<>(membersByNicknameOrEmail);
         combinedMembers.addAll(membersByGroupName);
 
+        // 차단 관계(양방향)인 회원은 서로 검색되지 않음 (1회 조회)
+        Set<Long> hiddenIds = blockService.findBlockRelatedMemberIds(currentMemberId);
+
         List<MemberSearchResponse> memberResponses = combinedMembers.stream()
                 .filter(m -> !m.getId().equals(currentMemberId))
+                .filter(m -> !hiddenIds.contains(m.getId()))
                 .map(MemberSearchResponse::of)
                 .toList();
         // 그룹 자체 (파생 쿼리는 Spring Data가 LIKE 이스케이프를 처리)

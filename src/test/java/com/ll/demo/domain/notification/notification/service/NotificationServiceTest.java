@@ -52,6 +52,7 @@ class NotificationServiceTest {
     @Mock private QuoteRepository quoteRepository;
 
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private com.ll.demo.domain.block.service.BlockService blockService;
 
     private Member receiver;
     private Member sender;

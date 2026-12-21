@@ -1,5 +1,6 @@
 package com.ll.demo.domain.notification.service;
 
+import com.ll.demo.domain.block.service.BlockService;
 import com.ll.demo.domain.member.member.entity.Member;
 import com.ll.demo.domain.notification.dto.NotificationResponse;
 import com.ll.demo.domain.notification.dto.NotificationSettingRequest;
@@ -36,6 +37,7 @@ public class NotificationService {
     private final NotificationSettingRepository notificationSettingRepository;
     private final QuoteRepository quoteRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final BlockService blockService;
 
     // 알림 타입 → 카테고리 매핑
     private static final Map<String, List<String>> CATEGORY_TYPES = Map.of(
@@ -60,6 +62,11 @@ public class NotificationService {
 
     @Transactional
     public void create(Member receiver, Member sender, String type, String message, Long targetId) {
+        // 차단 관계(양방향)인 두 사람 사이에는 새 알림·푸시를 만들지 않음
+        if (sender != null && blockService.isBlockedEitherWay(sender.getId(), receiver.getId())) {
+            return;
+        }
+
         // 수신자의 알림 설정 확인: 해당 카테고리가 off면 저장하지 않음
         boolean blocked = notificationSettingRepository.findByMember(receiver)
                 .map(setting -> !isEnabled(setting, type))

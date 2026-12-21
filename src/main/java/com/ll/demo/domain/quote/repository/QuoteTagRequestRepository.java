@@ -25,6 +25,16 @@ public interface QuoteTagRequestRepository extends JpaRepository<QuoteTagRequest
 
     Optional<QuoteTagRequest> findByQuoteAndRequester(Quote quote, Member requester);
 
+    // 차단 시 두 사람 사이의 대기 중 태그 요청 삭제 (한쪽이 요청자, 다른 쪽이 명언 작성자)
+    @Modifying
+    @Query("""
+            DELETE FROM QuoteTagRequest r
+            WHERE r.status = :pending
+              AND ((r.requester = :a AND r.quote IN (SELECT q FROM Quote q WHERE q.author = :b))
+                OR (r.requester = :b AND r.quote IN (SELECT q FROM Quote q WHERE q.author = :a)))
+            """)
+    void deletePendingBetween(@Param("a") Member a, @Param("b") Member b, @Param("pending") TagRequestStatus pending);
+
     @Modifying
     @Query("DELETE FROM QuoteTagRequest r WHERE r.requester = :member OR r.quote IN (SELECT q FROM Quote q WHERE q.author = :member)")
     void deleteAllRelatedToMember(@Param("member") Member member);

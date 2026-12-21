@@ -26,6 +26,24 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     // 전체 읽지 않은 알림 개수
     long countByReceiverIdAndReadDateIsNull(Long receiverId);
 
+    // 목록에 보이는 알림만 센 미읽음 개수 (NotificationVisibility와 같은 기준)
+    @Query("""
+            SELECT COUNT(n) FROM Notification n LEFT JOIN n.sender s
+            WHERE n.receiver.id = :receiverId
+              AND n.readDate IS NULL
+              AND n.type NOT IN :hiddenTypes
+              AND NOT (n.type = :groupRejectType
+                       AND (n.message LIKE CONCAT('%', :inviteRejectedSuffix)
+                            OR n.message LIKE CONCAT('%', :joinRejectedSuffix)))
+              AND (s IS NULL OR (s.profileCompleted = true AND s.id NOT IN :hiddenSenderIds))
+            """)
+    long countVisibleUnread(@Param("receiverId") Long receiverId,
+                            @Param("hiddenTypes") Collection<String> hiddenTypes,
+                            @Param("groupRejectType") String groupRejectType,
+                            @Param("inviteRejectedSuffix") String inviteRejectedSuffix,
+                            @Param("joinRejectedSuffix") String joinRejectedSuffix,
+                            @Param("hiddenSenderIds") Collection<Long> hiddenSenderIds);
+
     @Modifying
     @Query("DELETE FROM Notification n WHERE n.receiver = :member OR n.sender = :member")
     void deleteAllByMember(@Param("member") Member member);

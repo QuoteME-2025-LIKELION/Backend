@@ -23,7 +23,7 @@ import static org.mockito.Mockito.verify;
 
 class FcmPushSenderTest {
 
-    private static final PushMessage MESSAGE = new PushMessage("QuoteME", "본문", Map.of("type", "POKE"));
+    private static final PushMessage MESSAGE = new PushMessage(PushMessage.APP_TITLE, "본문", Map.of("type", "POKE"));
 
     private final FirebaseMessaging messaging = mock(FirebaseMessaging.class);
     private final FcmPushSender sender = new FcmPushSender(messaging);

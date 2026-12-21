@@ -259,17 +259,8 @@ public class GroupService {
             throw new GlobalException("400-5", "처리할 수 없는 초대입니다.");
         }
 
-        Group group = req.getGroup();
+        // 거절은 상태만 바꾸고 그룹장에게 알림·푸시를 보내지 않음
         req.reject();
-
-        // 그룹 리더에게 거절 알림
-        notificationService.create(
-                group.getLeader(),
-                member,
-                "GROUP_REJECT",
-                member.getNickname() + "님이 '" + group.getName() + "' 그룹 초대를 거절했습니다.",
-                group.getId()
-        );
     }
 
     // 탈퇴 / 강퇴
@@ -410,16 +401,8 @@ public class GroupService {
             throw new GlobalException("400-5", "처리할 수 없는 요청입니다.");
         }
 
+        // 거절은 상태만 바꾸고 요청자에게 알림·푸시를 보내지 않음
         joinReq.reject();
-
-        // 요청자에게 거절 알림
-        notificationService.create(
-                joinReq.getRequester(),
-                leader,
-                "GROUP_REJECT",
-                "'" + group.getName() + "' 그룹 가입 요청이 거절되었습니다.",
-                group.getId()
-        );
     }
 
     // 그룹 가입 요청 목록 조회 (그룹장 전용)

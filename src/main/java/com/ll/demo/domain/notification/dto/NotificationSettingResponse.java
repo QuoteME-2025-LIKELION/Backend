@@ -10,7 +10,6 @@ public record NotificationSettingResponse(
         boolean friendEnabled,
         boolean tagEnabled,
         boolean pokeEnabled,
-        boolean likeEnabled,
         boolean quoteReminderEnabled,
         boolean marketingEnabled,
         @JsonFormat(pattern = "HH:mm") LocalTime quoteReminderTime
@@ -21,7 +20,6 @@ public record NotificationSettingResponse(
                 s.isFriendEnabled(),
                 s.isTagEnabled(),
                 s.isPokeEnabled(),
-                s.isLikeEnabled(),
                 s.isQuoteReminderEnabled(),
                 s.isMarketingEnabled(),
                 s.effectiveQuoteReminderTime()
@@ -30,7 +28,7 @@ public record NotificationSettingResponse(
 
     // 기본값 (설정이 없을 때)
     public static NotificationSettingResponse defaults() {
-        return new NotificationSettingResponse(true, true, true, true, true, true, false,
+        return new NotificationSettingResponse(true, true, true, true, true, false,
                 NotificationSetting.DEFAULT_QUOTE_REMINDER_TIME);
     }
 }

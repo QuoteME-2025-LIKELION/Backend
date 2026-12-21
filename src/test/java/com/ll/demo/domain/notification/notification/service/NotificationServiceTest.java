@@ -79,17 +79,14 @@ class NotificationServiceTest {
 
         when(notificationRepository.findByReceiverIdOrderByCreateDateDesc(1L))
                 .thenReturn(List.of(pokeNote, likeNote));
-        when(quoteRepository.findAllById(anyIterable())).thenReturn(List.of(quoteOf(100L, java.time.LocalDateTime.now())));
 
         // when
         List<NotificationResponse> result = notificationService.findMyNotifications(1L, null);
 
-        // then
+        // then: 좋아요 알림은 목록에서 제외
+        assertThat(result).hasSize(1);
         assertThat(result.get(0).type()).isEqualTo("POKE");
         assertThat(result.get(0).targetId()).isEqualTo(2L); // 찌른 사람 ID 확인
-
-        assertThat(result.get(1).type()).isEqualTo("LIKE");
-        assertThat(result.get(1).targetId()).isEqualTo(100L); // 명언 ID 확인
     }
 
     @Test
@@ -156,7 +153,7 @@ class NotificationServiceTest {
                 .receiver(receiver)
                 .sender(sender)
                 .type("TAG_ACCEPTED")
-                .message("a님이 태그 요청을 수락했습니다!")
+                .message("a님이 태그 요청을 수락했습니다.")
                 .build();
         ReflectionTestUtils.setField(notification, "id", notificationId);
         ReflectionTestUtils.setField(notification, "createDate", java.time.LocalDateTime.now());
@@ -172,7 +169,7 @@ class NotificationServiceTest {
     }
 
     private NotificationSettingRequest settingRequest(boolean quoteReminderEnabled, LocalTime time) {
-        return new NotificationSettingRequest(true, true, true, true, true, quoteReminderEnabled, false, time);
+        return new NotificationSettingRequest(true, true, true, true, quoteReminderEnabled, false, time);
     }
 
     private LocalDate todayKst() {
@@ -303,7 +300,7 @@ class NotificationServiceTest {
         Quote quote = quoteOf(100L, java.time.LocalDateTime.of(2026, 10, 1, 9, 0));
         when(notificationRepository.findByReceiverIdOrderByCreateDateDesc(1L)).thenReturn(List.of(
                 notificationOf("TAG", 100L),
-                notificationOf("LIKE", 100L),
+                notificationOf("POKE", 100L),
                 notificationOf("GROUP_MOTTO", 100L)));
         when(quoteRepository.findAllById(anyIterable())).thenReturn(List.of(quote));
 
@@ -316,8 +313,8 @@ class NotificationServiceTest {
     }
 
     @Test
-    @DisplayName("성공: 대상 명언이 없는 LIKE 알림도 같은 일괄 조회로 제외된다")
-    void findMyNotifications_likeWithMissingQuote_isExcludedWithSingleQuery() {
+    @DisplayName("성공: LIKE 알림은 대상 명언 유무와 관계없이 모두 제외된다")
+    void findMyNotifications_likeNotifications_areExcluded() {
         when(notificationRepository.findByReceiverIdOrderByCreateDateDesc(1L)).thenReturn(List.of(
                 notificationOf("TAG", 100L),
                 notificationOf("LIKE", 100L),
@@ -326,7 +323,7 @@ class NotificationServiceTest {
 
         List<NotificationResponse> result = notificationService.findMyNotifications(1L, null);
 
-        assertThat(result).extracting(NotificationResponse::targetId).containsExactly(100L, 100L);
+        assertThat(result).extracting(NotificationResponse::type).containsExactly("TAG");
         verify(quoteRepository, times(1)).findAllById(anyIterable());
     }
 

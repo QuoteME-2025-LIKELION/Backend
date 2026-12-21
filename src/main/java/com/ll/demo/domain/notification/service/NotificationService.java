@@ -49,10 +49,9 @@ public class NotificationService {
     // 알림 타입 → 설정 카테고리 매핑
     private boolean isEnabled(NotificationSetting setting, String type) {
         return switch (type) {
-            case "GROUP_INVITE", "GROUP_JOIN_REQUEST", "GROUP_ACCEPT", "GROUP_REJECT", "GROUP_LEAVE", "GROUP_MOTTO" -> setting.isGroupEnabled();
+            case "GROUP_INVITE", "GROUP_JOIN_REQUEST", "GROUP_JOIN", "GROUP_ACCEPT", "GROUP_REJECT", "GROUP_LEAVE", "GROUP_MOTTO" -> setting.isGroupEnabled();
             case "TAG", "TAG_REQUEST", "TAG_ACCEPTED" -> setting.isTagEnabled();
             case "POKE" -> setting.isFriendEnabled() && setting.isPokeEnabled();
-            case "LIKE" -> setting.isLikeEnabled();
             case "QUOTE_REMINDER" -> setting.isQuoteReminderEnabled();
             case "FRIEND_REQUEST", "FRIEND_ACCEPTED", "FRIEND_REJECTED" -> setting.isFriendEnabled();
             default -> true;
@@ -98,6 +97,12 @@ public class NotificationService {
             notifications = notificationRepository.findByReceiverIdAndTypeOrderByCreateDateDesc(memberId, category);
         }
 
+        // 숨김 알림(좋아요·거절·노출 불가 발신자) 제외
+        Set<Long> hiddenSenderIds = findHiddenSenderIds(memberId);
+        notifications = notifications.stream()
+                .filter(n -> NotificationVisibility.isVisible(n, hiddenSenderIds))
+                .toList();
+
         Map<Long, LocalDate> quoteDates = findQuoteDates(notifications);
 
         return notifications.stream()
@@ -140,9 +145,20 @@ public class NotificationService {
         notification.markAsRead();
     }
 
-    // 전체 읽지 않은 알림 개수 (홈 화면 뱃지용)
+    // 전체 읽지 않은 알림 개수 (홈 화면 뱃지용). 목록에서 숨기는 알림은 세지 않음
     public long countUnread(Long memberId) {
-        return notificationRepository.countByReceiverIdAndReadDateIsNull(memberId);
+        return notificationRepository.countVisibleUnread(
+                memberId,
+                NotificationVisibility.HIDDEN_TYPES,
+                NotificationVisibility.GROUP_REJECT_TYPE,
+                NotificationVisibility.INVITE_REJECTED_SUFFIX,
+                NotificationVisibility.JOIN_REJECTED_SUFFIX,
+                NotificationVisibility.inParam(findHiddenSenderIds(memberId)));
+    }
+
+    // 알림을 숨길 발신자 ID: 나와 차단 관계인 회원 (요청당 1회 조회)
+    private Set<Long> findHiddenSenderIds(Long memberId) {
+        return blockService.findBlockRelatedMemberIds(memberId);
     }
 
     // 읽지 않은 콕 찌르기 개수
@@ -171,7 +187,6 @@ public class NotificationService {
         setting.setFriendEnabled(req.friendEnabled());
         setting.setTagEnabled(req.tagEnabled());
         setting.setPokeEnabled(req.pokeEnabled());
-        setting.setLikeEnabled(req.likeEnabled());
         setting.setQuoteReminderEnabled(req.quoteReminderEnabled());
         setting.setMarketingEnabled(req.marketingEnabled());
 

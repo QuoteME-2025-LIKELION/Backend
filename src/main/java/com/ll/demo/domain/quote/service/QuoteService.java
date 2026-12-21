@@ -195,17 +195,8 @@ public class QuoteService {
             return;
         }
 
+        // 좋아요 알림·푸시는 보내지 않음 (좋아요 기록만 저장)
         quoteLikeRepository.save(new QuoteLike(quote, member));
-
-        if (!quote.getAuthor().getId().equals(member.getId())) {
-            notificationService.create(
-                    quote.getAuthor(),
-                    member,
-                    "LIKE",
-                    member.getName() + "님이 당신의 명언을 좋아합니다.",
-                    quote.getId()
-            );
-        }
     }
 
     @Transactional
@@ -525,7 +516,7 @@ public class QuoteService {
                 request.getRequester(),
                 request.getQuote().getAuthor(),
                 "TAG_ACCEPTED",
-                request.getQuote().getAuthor().getName() + "님이 태그 요청을 수락했습니다!",
+                request.getQuote().getAuthor().getName() + "님이 태그 요청을 수락했습니다.",
                 request.getQuote().getId()
         );
     }

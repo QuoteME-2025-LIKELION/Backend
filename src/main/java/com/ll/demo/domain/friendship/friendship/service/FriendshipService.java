@@ -132,15 +132,8 @@ public class FriendshipService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "처리할 수 없는 요청입니다.");
         }
 
+        // 거절은 상태만 바꾸고 상대에게 알림·푸시를 보내지 않음
         request.updateStatus(FriendshipStatus.REJECTED);
-
-        notificationService.create(
-                request.getMember(),
-                me,
-                "FRIEND_REJECTED",
-                me.getNickname() + "님이 친구 요청을 거절했습니다.",
-                me.getId()
-        );
     }
 
     // 보낸 친구 요청 취소 (대기 중인 내 요청만, 상대에게 간 요청 알림도 삭제)

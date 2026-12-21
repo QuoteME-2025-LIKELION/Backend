@@ -121,20 +121,15 @@ class FriendshipServiceTest {
     }
 
         @Test
-    @DisplayName("거절 시: 요청자에게 FRIEND_REJECTED 알림이 1건 생성된다")
-    void rejectCreatesNotificationForRequester() {
+    @DisplayName("거절 시: 상태만 REJECTED로 바뀌고 요청자에게 거절 알림은 만들지 않는다")
+    void rejectDoesNotCreateNotificationForRequester() {
         friendshipService.sendFriendRequest(a, b.getId());
         Long requestId = friendshipService.getFriendRequests(b).get(0).getRequestId();
 
         friendshipService.rejectFriendRequest(b, requestId);
 
-        List<Notification> notifications =
-                notificationRepository.findByReceiverIdAndTypeOrderByCreateDateDesc(a.getId(), "FRIEND_REJECTED");
-        assertThat(notifications).hasSize(1);
-        Notification notification = notifications.get(0);
-        assertThat(notification.getSender().getId()).isEqualTo(b.getId());
-        assertThat(notification.getMessage()).isEqualTo("비님이 친구 요청을 거절했습니다.");
-        assertThat(notification.getTargetId()).isEqualTo(b.getId());
+        assertThat(notificationRepository.findByReceiverIdOrderByCreateDateDesc(a.getId())).isEmpty();
+        assertThat(friendshipRepository.findById(requestId).orElseThrow().getStatus()).isEqualTo(FriendshipStatus.REJECTED);
     }
 
     @Test

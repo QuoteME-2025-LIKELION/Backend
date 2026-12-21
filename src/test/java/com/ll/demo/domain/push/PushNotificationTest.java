@@ -105,7 +105,7 @@ class PushNotificationTest {
     }
 
     @Test
-    @DisplayName("알림 1건 생성 → 커밋 후 토큰 2개로 1회 발송, 제목 QuoteME·본문은 인앱 문구")
+    @DisplayName("알림 1건 생성 → 커밋 후 토큰 2개로 1회 발송, 제목 Quote Me·본문은 인앱 문구")
     @SuppressWarnings("unchecked")
     void sendsOnceToAllTokensAfterCommit() {
         notificationService.create(receiver, sender, "FRIEND_REQUEST", "발신자님이 친구 요청을 보냈습니다.", sender.getId());
@@ -115,7 +115,7 @@ class PushNotificationTest {
         verify(pushSender, timeout(5000).times(1)).send(tokens.capture(), message.capture());
 
         assertThat(tokens.getValue()).containsExactlyInAnyOrder("receiver-web-token", "receiver-android-token");
-        assertThat(message.getValue().title()).isEqualTo("QuoteME");
+        assertThat(message.getValue().title()).isEqualTo("Quote Me");
         assertThat(message.getValue().body()).isEqualTo("발신자님이 친구 요청을 보냈습니다.");
         Long notificationId = notificationRepository.findByReceiverIdOrderByCreateDateDesc(receiver.getId()).get(0).getId();
         assertThat(message.getValue().data()).containsEntry("notificationId", String.valueOf(notificationId))

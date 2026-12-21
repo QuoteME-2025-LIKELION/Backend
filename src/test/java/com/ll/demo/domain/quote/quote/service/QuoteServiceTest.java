@@ -146,22 +146,15 @@ class QuoteServiceTest {
     }
 
     @Test
-    @DisplayName("성공: 좋아요를 누르면 데이터가 저장되고 작성자에게 알림이 가야 한다")
-    void likeQuote_Success_WithNotification() {
+    @DisplayName("성공: 좋아요를 누르면 데이터만 저장되고 작성자에게 알림·푸시는 가지 않는다")
+    void likeQuote_Success_WithoutNotification() {
         when(quoteRepository.findById(100L)).thenReturn(Optional.of(testQuote));
         when(quoteLikeRepository.existsByQuoteAndMember(testQuote, liker)).thenReturn(false);
 
         quoteService.likeQuote(liker, 100L);
 
         verify(quoteLikeRepository, times(1)).save(any());
-
-        verify(notificationService, times(1)).create(
-                eq(author),
-                eq(liker),
-                eq("LIKE"),
-                contains("좋아합니다"),
-                eq(100L)
-        );
+        verifyNoInteractions(notificationService);
     }
 
     @Test

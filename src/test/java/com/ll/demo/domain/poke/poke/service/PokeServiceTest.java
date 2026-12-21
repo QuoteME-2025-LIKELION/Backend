@@ -4,19 +4,28 @@ import com.ll.demo.domain.friendship.friendship.repository.FriendshipRepository;
 import com.ll.demo.domain.friendship.friendship.type.FriendshipStatus;
 import com.ll.demo.domain.member.member.entity.Member;
 import com.ll.demo.domain.member.member.repository.MemberRepository;
+import com.ll.demo.domain.member.member.service.MemberAccessService;
 import com.ll.demo.domain.notification.service.NotificationService;
+import com.ll.demo.domain.poke.entity.Poke;
 import com.ll.demo.domain.poke.repository.PokeRepository;
 import com.ll.demo.domain.poke.service.PokeService;
+import com.ll.demo.domain.quote.repository.QuoteRepository;
+import com.ll.demo.global.exceptions.ErrorCode;
 import com.ll.demo.global.exceptions.GlobalException;
+import com.ll.demo.global.time.KstTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,18 +36,26 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class PokeServiceTest {
 
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 22);
+
     @Mock private PokeRepository pokeRepository;
     @Mock private MemberRepository memberRepository;
     @Mock private NotificationService notificationService;
     @Mock private FriendshipRepository friendshipRepository;
+    @Mock private QuoteRepository quoteRepository;
+    @Mock private com.ll.demo.domain.block.service.BlockService blockService;
 
-    @InjectMocks private PokeService pokeService;
+    private PokeService pokeService;
 
     private Member sender;
     private Member receiver;
 
     @BeforeEach
     void setUp() {
+        Clock clock = Clock.fixed(TODAY.atTime(15, 0).atZone(KstTime.ZONE).toInstant(), KstTime.ZONE);
+        pokeService = new PokeService(pokeRepository, memberRepository, notificationService, friendshipRepository,
+                new MemberAccessService(memberRepository, blockService), quoteRepository, new KstTime(clock));
+
         sender = Member.builder().nickname("보내는이").email("sender@test.com").build();
         ReflectionTestUtils.setField(sender, "id", 1L);
 
@@ -46,96 +63,92 @@ class PokeServiceTest {
         ReflectionTestUtils.setField(receiver, "id", 2L);
     }
 
-    @Test
-    @DisplayName("성공: 타인을 콕 찌르면 데이터가 저장되고 알림이 생성된다")
-    void poke_Success() {
-        // given
+    private void givenFriends() {
         when(memberRepository.findById(1L)).thenReturn(Optional.of(sender));
         when(memberRepository.findById(2L)).thenReturn(Optional.of(receiver));
         when(friendshipRepository.existsByMemberAndFriendAndStatus(sender, receiver, FriendshipStatus.ACCEPTED)).thenReturn(true);
+    }
 
-        // when
+    private void assertErrorCode(Runnable call, ErrorCode expected) {
+        assertThatThrownBy(call::run)
+                .isInstanceOfSatisfying(GlobalException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(expected);
+                    assertThat(ex.getRsData().getStatusCode()).isEqualTo(expected.getStatus());
+                });
+    }
+
+    @Test
+    @DisplayName("성공: 오늘(KST) 날짜로 저장되고 알림이 생성된다")
+    void poke_Success() {
+        givenFriends();
+
         boolean result = pokeService.poke(1L, 2L);
 
-        // then
         assertThat(result).isTrue();
-        verify(pokeRepository, times(1)).save(any());
+        ArgumentCaptor<Poke> captor = ArgumentCaptor.forClass(Poke.class);
+        verify(pokeRepository).saveAndFlush(captor.capture());
+        assertThat(captor.getValue().getPokeDate()).isEqualTo(TODAY);
         verify(notificationService, times(1)).create(
-                eq(receiver), eq(sender), eq("POKE"), contains("찔렀어요"), eq(1L)
-        );
+                eq(receiver), eq(sender), eq("POKE"),
+                argThat(msg -> msg.contains(sender.getName()) && msg.contains("콕 찔렀어요")), eq(1L));
     }
 
     @Test
-    @DisplayName("실패: 자기 자신을 찌르려고 하면 예외가 발생한다")
+    @DisplayName("실패: 자기 자신 → 400 SELF_POKE, 저장·알림 없음")
     void poke_Fail_Self() {
-        // when & then
-        assertThatThrownBy(() -> pokeService.poke(1L, 1L))
-                .isInstanceOf(GlobalException.class)
-                .hasMessageContaining("자기 자신은 찌를 수 없습니다.");
+        assertErrorCode(() -> pokeService.poke(1L, 1L), ErrorCode.SELF_POKE);
+        verifyNoInteractions(pokeRepository, notificationService);
     }
 
     @Test
-    @DisplayName("실패: 존재하지 않는 회원을 찌르려고 하면 에러가 발생한다")
+    @DisplayName("실패: 없는 회원 → 404 MEMBER_NOT_FOUND")
     void poke_Fail_MemberNotFound() {
-        // given
         when(memberRepository.findById(1L)).thenReturn(Optional.of(sender));
         when(memberRepository.findById(99L)).thenReturn(Optional.empty());
 
-        // when & then
-        assertThatThrownBy(() -> pokeService.poke(1L, 99L))
-                .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("찾을 수 없습니다.");
+        assertErrorCode(() -> pokeService.poke(1L, 99L), ErrorCode.MEMBER_NOT_FOUND);
     }
 
     @Test
-    @DisplayName("실패: 수락된 친구가 아니면 400이고 저장·알림이 없다")
+    @DisplayName("실패: 친구가 아니면 403 NOT_FRIEND, 저장·알림 없음")
     void poke_Fail_NotFriend() {
         when(memberRepository.findById(1L)).thenReturn(Optional.of(sender));
         when(memberRepository.findById(2L)).thenReturn(Optional.of(receiver));
         when(friendshipRepository.existsByMemberAndFriendAndStatus(sender, receiver, FriendshipStatus.ACCEPTED)).thenReturn(false);
 
-        assertThatThrownBy(() -> pokeService.poke(1L, 2L))
-                .isInstanceOf(GlobalException.class)
-                .hasMessageContaining("친구만 찌를 수 있습니다.");
-
-        verify(pokeRepository, never()).save(any());
+        assertErrorCode(() -> pokeService.poke(1L, 2L), ErrorCode.NOT_FRIEND);
+        verify(pokeRepository, never()).saveAndFlush(any());
         verifyNoInteractions(notificationService);
     }
 
     @Test
-    @DisplayName("성공: 콕 찌르기 시 DB 저장과 알림 발송이 동시에 일어나야 한다")
-    void poke_Full_Success() {
-        // 1. 준비 (Given)
-        when(memberRepository.findById(1L)).thenReturn(Optional.of(sender));
-        when(memberRepository.findById(2L)).thenReturn(Optional.of(receiver));
-        when(friendshipRepository.existsByMemberAndFriendAndStatus(sender, receiver, FriendshipStatus.ACCEPTED)).thenReturn(true);
+    @DisplayName("실패: 오늘 이미 보냈으면 409 POKE_ALREADY_SENT_TODAY")
+    void poke_Fail_AlreadySent() {
+        givenFriends();
+        when(pokeRepository.existsBySenderIdAndReceiverIdAndPokeDate(1L, 2L, TODAY)).thenReturn(true);
 
-        // 2. 실행 (When)
-        boolean result = pokeService.poke(1L, 2L);
-
-        // 3. 검증 (Then)
-        assertThat(result).isTrue();
-        // 데이터 저장 확인
-        verify(pokeRepository, times(1)).save(any());
-        // 알림 생성 확인: 타입이 'POKE'이고 메시지에 보내는 사람 이름이 포함되었는가?
-        verify(notificationService, times(1)).create(
-                eq(receiver),
-                eq(sender),
-                eq("POKE"),
-                argThat(msg -> msg.contains(sender.getName()) && msg.contains("콕 찔렀어요")),
-                eq(1L)
-        );
+        assertErrorCode(() -> pokeService.poke(1L, 2L), ErrorCode.POKE_ALREADY_SENT_TODAY);
+        verify(pokeRepository, never()).saveAndFlush(any());
     }
 
     @Test
-    @DisplayName("예외: 자기 자신을 찌를 경우 알림이 발송되지 않고 에러가 발생해야 한다")
-    void poke_Self_Fail() {
-        // 실행 & 검증
-        assertThatThrownBy(() -> pokeService.poke(1L, 1L))
-                .isInstanceOf(GlobalException.class);
+    @DisplayName("실패: 받는 사람이 오늘(KST) 명언을 썼으면 409 RECEIVER_ALREADY_WROTE")
+    void poke_Fail_ReceiverWrote() {
+        givenFriends();
+        when(quoteRepository.existsByAuthorIdAndCreateDateBetween(eq(2L),
+                eq(TODAY.atStartOfDay()), any(LocalDateTime.class))).thenReturn(true);
 
-        // 알림이나 저장이 절대 호출되면 안 됨
-        verify(pokeRepository, never()).save(any());
-        verify(notificationService, never()).create(any(), any(), any(), any(), any());
+        assertErrorCode(() -> pokeService.poke(1L, 2L), ErrorCode.RECEIVER_ALREADY_WROTE);
+        verify(pokeRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("동시 요청: 유니크 제약 위반은 409 POKE_ALREADY_SENT_TODAY로 바뀌고 알림 없음")
+    void poke_UniqueViolation_409() {
+        givenFriends();
+        when(pokeRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("dup"));
+
+        assertErrorCode(() -> pokeService.poke(1L, 2L), ErrorCode.POKE_ALREADY_SENT_TODAY);
+        verifyNoInteractions(notificationService);
     }
 }

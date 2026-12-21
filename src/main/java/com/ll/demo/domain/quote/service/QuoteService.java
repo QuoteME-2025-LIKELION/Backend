@@ -269,10 +269,13 @@ public class QuoteService {
             .map(q -> q.getAuthor().getId())
             .collect(Collectors.toSet());
 
+        // 오늘(KST) 내가 콕을 보낸 회원 ID를 한 번에 조회해 매핑 (N+1 방지)
+        Set<Long> pokedTodayIds = pokeRepository.findReceiverIdsBySenderIdAndPokeDate(currentUser.getId(), kstTime.today());
+
         List<UnwrittenMemberResponse> unwrittenMembers = targetMembers.stream()
             .filter(m -> !authorsWithQuote.contains(m.getId()))
             .filter(m -> !m.getId().equals(currentUser.getId()))
-            .map(m -> new com.ll.demo.domain.quote.dto.UnwrittenMemberResponse(m.getId(), m.getNickname(), m.getProfileImage()))
+            .map(m -> new UnwrittenMemberResponse(m.getId(), m.getNickname(), m.getProfileImage(), pokedTodayIds.contains(m.getId())))
             .toList();
 
         return new QuoteListDto(myQuotes, otherQuotes, unwrittenMembers);

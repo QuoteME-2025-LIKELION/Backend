@@ -29,6 +29,7 @@ import com.ll.demo.domain.quote.repository.QuoteTagRepository;
 import com.ll.demo.global.exceptions.GlobalException;
 import com.ll.demo.global.rsData.RsData;
 import com.ll.demo.global.security.AuthTokenService;
+import com.ll.demo.global.time.KstTime;
 import com.ll.demo.domain.quote.repository.QuoteTagRequestRepository;
 import com.ll.demo.domain.quote.entity.TagRequestStatus;
 import com.ll.demo.domain.quote.entity.QuoteTagRequest;
@@ -75,6 +76,8 @@ public class MemberService {
     private final QuoteTagRequestRepository quoteTagRequestRepository;
     private final NoticeRepository noticeRepository;
     private final MemberSocialAccountRepository memberSocialAccountRepository;
+    private final KstTime kstTime;
+    private final com.ll.demo.domain.block.service.BlockService blockService;
 
     // 이메일로 회원 조회
     @Transactional(readOnly = true)
@@ -234,7 +237,8 @@ public class MemberService {
 
     // AI 추천 잔여 횟수 확인 (일 한도 제한, 차감은 하지 않음)
     public void checkAiUsageAvailable(Member member) {
-        if (LocalDate.now().equals(member.getAiUsageDate()) && member.getAiUsageCount() >= aiDailyLimit) {
+        // 하루 = 한국 시간 00:00 기준
+        if (kstTime.today().equals(member.getAiUsageDate()) && member.getAiUsageCount() >= aiDailyLimit) {
             throw new GlobalException("429-1", aiLimitMessage());
         }
     }
@@ -242,7 +246,7 @@ public class MemberService {
     // AI 추천 성공 후 횟수 차감 (날짜 바뀌면 초기화, 동시 요청은 조건부 UPDATE로 한도 보장)
     @Transactional
     public void incrementAiUsage(Long memberId) {
-        if (memberRepository.incrementAiUsage(memberId, LocalDate.now(), aiDailyLimit) == 0) {
+        if (memberRepository.incrementAiUsage(memberId, kstTime.today(), aiDailyLimit) == 0) {
             throw new GlobalException("429-1", aiLimitMessage());
         }
     }

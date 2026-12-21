@@ -149,10 +149,9 @@ public class QuoteService {
     }
 
     private void validateOneQuotePerDay(Long authorId) {
-        LocalDateTime startOfDay = LocalDate.now().atStartOfDay();
-        LocalDateTime endOfDay = LocalDate.now().atTime(LocalTime.MAX);
-
-        boolean hasQuoteToday = quoteRepository.existsByAuthorIdAndCreateDateBetween(authorId, startOfDay, endOfDay);
+        // 하루 = 한국 시간 00:00 기준
+        boolean hasQuoteToday = quoteRepository.existsByAuthorIdAndCreateDateBetween(
+                authorId, kstTime.startOfToday(), kstTime.endOfToday());
 
         if (hasQuoteToday) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "오늘 이미 명언을 작성하셨습니다.");
@@ -165,7 +164,7 @@ public class QuoteService {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new GlobalException("404", "회원을 찾을 수 없습니다."));
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = kstTime.today();
         int used = 0;
         if (today.equals(member.getAiUsageDate())) {
             used = member.getAiUsageCount();

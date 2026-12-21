@@ -58,7 +58,7 @@ public class NotificationSetting extends BaseTime {
     private boolean marketingEnabled = false;
 
     public static final LocalTime DEFAULT_QUOTE_REMINDER_TIME = LocalTime.of(10, 0);
-    public static final ZoneId REMINDER_ZONE = ZoneId.of("Asia/Seoul");
+    public static final ZoneId REMINDER_ZONE = com.ll.demo.global.time.KstTime.ZONE;
 
     @Column
     private LocalTime quoteReminderTime;

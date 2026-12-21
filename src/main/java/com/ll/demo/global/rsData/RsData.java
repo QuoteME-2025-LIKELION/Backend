@@ -1,16 +1,34 @@
 package com.ll.demo.global.rsData;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 // 응답 데이터
 public class RsData<T> {
 
     private final String resultCode;
     private final String message;
     private final T data;
+    // ErrorCode로 던진 오류에만 채움 (null이면 응답에서 생략되어 기존 응답 형식 유지)
+    private final String errorCode;
 
     private RsData(String resultCode, String message, T data) {
+        this(resultCode, message, data, null);
+    }
+
+    private RsData(String resultCode, String message, T data, String errorCode) {
         this.resultCode = resultCode;
         this.message = message;
         this.data = data;
+        this.errorCode = errorCode;
+    }
+
+    public RsData<T> withErrorCode(String errorCode) {
+        return new RsData<>(resultCode, message, data, errorCode);
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public String getErrorCode() {
+        return errorCode;
     }
 
     // 기존 방식 지원
@@ -42,7 +60,7 @@ public class RsData<T> {
     }
 
     public <U> RsData<U> newDataOf(U data) {
-        return new RsData<>(resultCode, message, data);
+        return new RsData<>(resultCode, message, data, errorCode);
     }
 
     public int getStatusCode() {

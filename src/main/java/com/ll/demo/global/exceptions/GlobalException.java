@@ -7,6 +7,7 @@ import lombok.Getter;
 @Getter
 public class GlobalException extends RuntimeException {
     private final RsData<Empty> rsData;
+    private final ErrorCode errorCode;
 
     public GlobalException() {
         this("400-0", "에러");
@@ -19,6 +20,19 @@ public class GlobalException extends RuntimeException {
     public GlobalException(String resultCode, String msg) {
         super("resultCode=" + resultCode + ",msg=" + msg);
         this.rsData = RsData.of(resultCode + " - " + msg, new Empty());
+        this.errorCode = null;
+    }
+
+    // 응답: resultCode=상태 코드, message="{상태}-{코드} - {문구}", errorCode=코드 이름
+    public GlobalException(ErrorCode errorCode) {
+        this(errorCode, errorCode.getMessage());
+    }
+
+    public GlobalException(ErrorCode errorCode, String msg) {
+        super("resultCode=" + errorCode.getStatus() + "-" + errorCode.name() + ",msg=" + msg);
+        this.rsData = RsData.<Empty>of(errorCode.getStatus() + "-" + errorCode.name() + " - " + msg, new Empty())
+                .withErrorCode(errorCode.name());
+        this.errorCode = errorCode;
     }
 
     public static class E404 extends GlobalException {

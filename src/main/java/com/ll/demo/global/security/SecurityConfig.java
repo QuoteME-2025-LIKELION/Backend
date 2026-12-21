@@ -53,6 +53,8 @@ public class SecurityConfig {
                         .requestMatchers("/oauth2/authorization/**", "/login/oauth2/code/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/oauth2/link").permitAll()
                         .requestMatchers("/api/auth/logout").permitAll()
+                        // 그룹 초대 링크 미리보기만 비로그인 허용 (가입 POST는 인증 필요)
+                        .requestMatchers(HttpMethod.GET, "/api/groups/invite-links/*").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().authenticated()
                 )

@@ -55,6 +55,9 @@ public class ProfileService {
     private final MemberSocialAccountRepository memberSocialAccountRepository;
     private final DeviceTokenRepository deviceTokenRepository;
     private final S3Service s3Service;
+    private final com.ll.demo.domain.report.repository.QuoteReportRepository quoteReportRepository;
+    private final com.ll.demo.domain.block.repository.MemberBlockRepository memberBlockRepository;
+    private final com.ll.demo.domain.group.group.repository.GroupInviteLinkRepository groupInviteLinkRepository;
 
     // 프로필 정보 조회
     @Transactional(readOnly = true)
@@ -158,8 +161,11 @@ public class ProfileService {
         }
 
         handleLedGroups(persistentMember);
+        groupInviteLinkRepository.deleteAllByCreatedBy(persistentMember);
 
         notificationRepository.deleteAllTargetingQuotesOf(persistentMember);
+        quoteReportRepository.deleteAllRelatedToMember(persistentMember);
+        memberBlockRepository.deleteAllByMember(persistentMember);
         bookmarkRepository.deleteAllRelatedToMember(persistentMember);
         quoteLikeRepository.deleteAllRelatedToMember(persistentMember);
         quoteTagRepository.deleteAllRelatedToMember(persistentMember);
@@ -187,6 +193,7 @@ public class ProfileService {
                 group.setLeader(successor.get());
             } else {
                 notificationRepository.deleteAllTargetingGroup(group.getId());
+                groupInviteLinkRepository.deleteAllByGroup(group);
                 groupRepository.delete(group);
             }
         }

@@ -131,18 +131,20 @@ class OrphanNotificationTest {
     }
 
     @Test
-    @DisplayName("대상 명언이 없는 LIKE 알림은 목록에서 제외, 있는 것은 유지")
-    void missingLikeTarget_excludedFromList() {
+    @DisplayName("대상 명언이 없는 TAG 알림은 목록에서 제외, 있는 것은 유지. LIKE 알림은 대상과 관계없이 제외")
+    void missingTagTarget_excludedFromList_likeAlwaysHidden() {
         Quote quote = quote(receiver);
         em.flush();
+        notification("TAG", quote.getId());
+        notification("TAG", 999_999L);
         notification("LIKE", quote.getId());
-        notification("LIKE", 999_999L);
         em.flush();
         em.clear();
 
         List<NotificationResponse> result = notificationService.findMyNotifications(receiver.getId(), null);
 
         assertThat(result).hasSize(1);
+        assertThat(result.get(0).type()).isEqualTo("TAG");
         assertThat(result.get(0).targetId()).isEqualTo(quote.getId());
     }
 }

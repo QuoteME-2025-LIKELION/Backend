@@ -8,13 +8,17 @@ import com.ll.demo.domain.group.group.repository.GroupMemberRepository;
 import com.ll.demo.domain.group.group.repository.GroupRepository;
 import com.ll.demo.domain.member.member.entity.Member;
 import com.ll.demo.domain.member.member.repository.MemberRepository;
+import com.ll.demo.domain.member.member.service.MemberAccessService;
 import com.ll.demo.domain.member.member.service.MemberService;
 import com.ll.demo.domain.notification.service.NotificationService;
 import com.ll.demo.domain.quote.dto.*;
 import com.ll.demo.domain.quote.entity.*;
 import com.ll.demo.domain.quote.repository.*;
 import com.ll.demo.global.dto.PagedResponse;
+import com.ll.demo.global.exceptions.ErrorCode;
 import com.ll.demo.global.exceptions.GlobalException;
+import com.ll.demo.global.time.KstTime;
+import com.ll.demo.domain.poke.repository.PokeRepository;
 import com.ll.demo.global.security.SecurityUser;
 import com.ll.demo.domain.friendship.friendship.type.FriendshipStatus;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +55,10 @@ public class QuoteService {
     private final GroupMemberRepository groupMemberRepository;
     private final GroupRepository groupRepository;
     private final BookmarkRepository bookmarkRepository;
+    private final MemberAccessService memberAccessService;
+    private final PokeRepository pokeRepository;
+    private final KstTime kstTime;
+    private final com.ll.demo.domain.report.repository.QuoteReportRepository quoteReportRepository;
     //  입력 검증
 
     /** 검증: 30자 초과 불가, 초성만 불가 (이모지·숫자·특수문자는 허용) */
@@ -129,9 +137,11 @@ public class QuoteService {
 
         if (taggedMemberIds != null && !taggedMemberIds.isEmpty()) {
             for (Long memberId : taggedMemberIds.stream().distinct().toList()) {
-                Member taggedMember = memberRepository.findById(memberId)
-                        .orElseThrow(() -> new GlobalException("404", "태그된 회원을 찾을 수 없습니다."));
-
+                if (author.getId().equals(memberId)) {
+                    throw new GlobalException("400", "본인은 태그할 수 없습니다.");
+                }
+                // 없는 회원·프로필 미완성은 404 MEMBER_NOT_FOUND
+                Member taggedMember = memberAccessService.getInteractableMember(author, memberId);
                 validateTagTarget(author, taggedMember);
                 quoteTagRepository.save(new QuoteTag(quote, taggedMember));
 
@@ -149,10 +159,9 @@ public class QuoteService {
     }
 
     private void validateOneQuotePerDay(Long authorId) {
-        LocalDateTime startOfDay = LocalDate.now().atStartOfDay();
-        LocalDateTime endOfDay = LocalDate.now().atTime(LocalTime.MAX);
-
-        boolean hasQuoteToday = quoteRepository.existsByAuthorIdAndCreateDateBetween(authorId, startOfDay, endOfDay);
+        // 하루 = 한국 시간 00:00 기준
+        boolean hasQuoteToday = quoteRepository.existsByAuthorIdAndCreateDateBetween(
+                authorId, kstTime.startOfToday(), kstTime.endOfToday());
 
         if (hasQuoteToday) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "오늘 이미 명언을 작성하셨습니다.");
@@ -165,7 +174,7 @@ public class QuoteService {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new GlobalException("404", "회원을 찾을 수 없습니다."));
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = kstTime.today();
         int used = 0;
         if (today.equals(member.getAiUsageDate())) {
             used = member.getAiUsageCount();
@@ -186,17 +195,8 @@ public class QuoteService {
             return;
         }
 
+        // 좋아요 알림·푸시는 보내지 않음 (좋아요 기록만 저장)
         quoteLikeRepository.save(new QuoteLike(quote, member));
-
-        if (!quote.getAuthor().getId().equals(member.getId())) {
-            notificationService.create(
-                    quote.getAuthor(),
-                    member,
-                    "LIKE",
-                    member.getName() + "님이 당신의 명언을 좋아합니다.",
-                    quote.getId()
-            );
-        }
     }
 
     @Transactional
@@ -209,6 +209,10 @@ public class QuoteService {
     }
 
     public QuoteListDto getQuoteList(Member currentUser, LocalDate date, Long groupId) {
+        // 차단 관계 회원·신고한 명언은 1회씩 조회해 메모리에서 제외
+        Set<Long> hiddenMemberIds = memberAccessService.findHiddenMemberIds(currentUser.getId());
+        Set<Long> reportedQuoteIds = quoteReportRepository.findReportedQuoteIds(currentUser.getId());
+
         // 다른 사람 명언 (그룹 필터 or 친구 필터)
         List<Member> targetMembers;
         if (groupId != null) {
@@ -220,12 +224,17 @@ public class QuoteService {
             if (groupMembers.stream().noneMatch(m -> m.getId().equals(currentUser.getId()))) {
                 throw new GlobalException("403", "그룹 멤버가 아닙니다.");
             }
+            // 같은 그룹이어도 차단 관계면 피드에서만 숨김 (그룹에서 내보내지 않음)
             targetMembers = groupMembers.stream()
                     .filter(m -> !m.getId().equals(currentUser.getId()))
+                    .filter(MemberAccessService::isExposable)
+                    .filter(m -> !hiddenMemberIds.contains(m.getId()))
                     .toList();
         } else {
             targetMembers = friendshipRepository.findAllByMemberAndStatus(currentUser, FriendshipStatus.ACCEPTED).stream()
                     .map(Friendship::getFriend)
+                    .filter(MemberAccessService::isExposable)
+                    .filter(m -> !hiddenMemberIds.contains(m.getId()))
                     .toList();
         }
 
@@ -252,6 +261,7 @@ public class QuoteService {
                 quotes.stream()
                         .filter(q -> !q.getAuthor().getId().equals(currentUser.getId()))
                         .filter(q -> targetMembers.contains(q.getAuthor()))
+                        .filter(q -> !reportedQuoteIds.contains(q.getId()))
                         .toList(),
                 currentUser.getId());
 
@@ -260,10 +270,13 @@ public class QuoteService {
             .map(q -> q.getAuthor().getId())
             .collect(Collectors.toSet());
 
+        // 오늘(KST) 내가 콕을 보낸 회원 ID를 한 번에 조회해 매핑 (N+1 방지)
+        Set<Long> pokedTodayIds = pokeRepository.findReceiverIdsBySenderIdAndPokeDate(currentUser.getId(), kstTime.today());
+
         List<UnwrittenMemberResponse> unwrittenMembers = targetMembers.stream()
             .filter(m -> !authorsWithQuote.contains(m.getId()))
             .filter(m -> !m.getId().equals(currentUser.getId()))
-            .map(m -> new com.ll.demo.domain.quote.dto.UnwrittenMemberResponse(m.getId(), m.getNickname(), m.getProfileImage()))
+            .map(m -> new UnwrittenMemberResponse(m.getId(), m.getNickname(), m.getProfileImage(), pokedTodayIds.contains(m.getId())))
             .toList();
 
         return new QuoteListDto(myQuotes, otherQuotes, unwrittenMembers);
@@ -325,7 +338,19 @@ public class QuoteService {
     }
 
     public List<QuoteResponse> findLikedQuotes(Long memberId) {
-        return toArchiveResponses(memberId, quoteRepository.findQuotesLikedByMember(memberId));
+        return toArchiveResponses(memberId, excludeReported(memberId, quoteRepository.findQuotesLikedByMember(memberId)));
+    }
+
+    // 내가 신고한 명언은 내 목록에서 숨김
+    private List<Quote> excludeReported(Long memberId, List<Quote> quotes) {
+        if (quotes.isEmpty()) {
+            return quotes;
+        }
+        Set<Long> reportedQuoteIds = quoteReportRepository.findReportedQuoteIds(memberId);
+        if (reportedQuoteIds.isEmpty()) {
+            return quotes;
+        }
+        return quotes.stream().filter(q -> !reportedQuoteIds.contains(q.getId())).toList();
     }
 
     public List<QuoteResponse> findMyQuotesByDate(Long memberId, LocalDate date) {
@@ -366,7 +391,7 @@ public class QuoteService {
     }
 
     public List<QuoteResponse> findBookmarkedQuotes(Long memberId) {
-        return toArchiveResponses(memberId, bookmarkRepository.findQuotesByMemberId(memberId));
+        return toArchiveResponses(memberId, excludeReported(memberId, bookmarkRepository.findQuotesByMemberId(memberId)));
     }
 
     // 명언 작성일 기준 월별 북마크 조회, month가 없으면 전체
@@ -374,8 +399,8 @@ public class QuoteService {
         if (month == null) {
             return findBookmarkedQuotes(memberId);
         }
-        return toArchiveResponses(memberId, bookmarkRepository.findQuotesByMemberIdAndQuoteCreateDate(
-                memberId, month.atDay(1).atStartOfDay(), month.plusMonths(1).atDay(1).atStartOfDay()));
+        return toArchiveResponses(memberId, excludeReported(memberId, bookmarkRepository.findQuotesByMemberIdAndQuoteCreateDate(
+                memberId, month.atDay(1).atStartOfDay(), month.plusMonths(1).atDay(1).atStartOfDay())));
     }
 
     // 태그
@@ -397,11 +422,17 @@ public class QuoteService {
 
         if (taggedMemberIds != null && !taggedMemberIds.isEmpty()) {
             for (Long memberId : taggedMemberIds.stream().distinct().toList()) {
-                Member taggedMember = memberRepository.findById(memberId)
-                        .orElseThrow(() -> new GlobalException("404", "존재하지 않는 회원입니다."));
-
                 // 태그 요청 수락으로 이미 태그된 회원은 친구가 아니어도 유지
-                if (!previousTaggedMemberIds.contains(memberId)) {
+                Member taggedMember;
+                if (previousTaggedMemberIds.contains(memberId)) {
+                    taggedMember = memberRepository.findById(memberId)
+                            .orElseThrow(() -> new GlobalException(ErrorCode.MEMBER_NOT_FOUND));
+                } else {
+                    if (quote.getAuthor().getId().equals(memberId)) {
+                        throw new GlobalException("400", "본인은 태그할 수 없습니다.");
+                    }
+                    // 새로 지정하는 대상: 없는 회원·프로필 미완성은 404 MEMBER_NOT_FOUND
+                    taggedMember = memberAccessService.getInteractableMember(quote.getAuthor(), memberId);
                     validateTagTarget(quote.getAuthor(), taggedMember);
                 }
                 quoteTagRepository.save(new QuoteTag(quote, taggedMember));
@@ -443,6 +474,7 @@ public class QuoteService {
         if (quote.getAuthor().getId().equals(requesterId)) {
             throw new GlobalException("400", "본인 글에는 태그 요청을 할 수 없습니다.");
         }
+        memberAccessService.checkInteractable(requester, quote.getAuthor());
 
         QuoteTagRequest existing = quoteTagRequestRepository.findByQuoteAndRequester(quote, requester).orElse(null);
         if (existing != null && existing.getStatus() != TagRequestStatus.REJECTED) {
@@ -506,7 +538,7 @@ public class QuoteService {
                 request.getRequester(),
                 request.getQuote().getAuthor(),
                 "TAG_ACCEPTED",
-                request.getQuote().getAuthor().getName() + "님이 태그 요청을 수락했습니다!",
+                request.getQuote().getAuthor().getName() + "님이 태그 요청을 수락했습니다.",
                 request.getQuote().getId()
         );
     }
@@ -564,9 +596,19 @@ public class QuoteService {
             }
         }
 
+        // 차단 관계 작성자와 내가 신고한 명언 제외 (각 1회 조회)
+        Set<Long> hiddenMemberIds = memberAccessService.findHiddenMemberIds(memberId);
+        authorIds = authorIds.stream().filter(id -> !hiddenMemberIds.contains(id)).toList();
+        if (authorIds.isEmpty()) {
+            return PagedResponse.empty("아직 아무도 명언을 작성하지 않았어요");
+        }
+
         LocalDateTime start = date.atStartOfDay();
         LocalDateTime end = date.plusDays(1).atStartOfDay();
-        List<Quote> quotes = quoteRepository.findFeedQuotes(authorIds, start, end);
+        Set<Long> reportedQuoteIds = quoteReportRepository.findReportedQuoteIds(memberId);
+        List<Quote> quotes = quoteRepository.findFeedQuotes(authorIds, start, end).stream()
+                .filter(q -> !reportedQuoteIds.contains(q.getId()))
+                .toList();
 
         if (quotes.isEmpty()) {
             return PagedResponse.empty("아직 아무도 명언을 작성하지 않았어요");

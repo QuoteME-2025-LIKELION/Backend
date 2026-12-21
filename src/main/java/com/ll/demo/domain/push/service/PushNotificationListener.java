@@ -19,7 +19,7 @@ import java.util.Map;
 @Component
 @RequiredArgsConstructor
 public class PushNotificationListener {
-    static final String TITLE = "QuoteME";
+    static final String TITLE = PushMessage.APP_TITLE;
 
     private final DeviceTokenRepository deviceTokenRepository;
     private final PushTokenService pushTokenService;

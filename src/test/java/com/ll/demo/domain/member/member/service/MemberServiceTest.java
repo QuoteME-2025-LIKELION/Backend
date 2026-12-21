@@ -35,6 +35,7 @@ class MemberServiceTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private com.ll.demo.domain.member.member.repository.MemberSocialAccountRepository memberSocialAccountRepository;
     @Mock private AuthTokenService authTokenService;
+    @Mock private com.ll.demo.domain.block.service.BlockService blockService;
 
     @InjectMocks private MemberService memberService;
 

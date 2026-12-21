@@ -17,8 +17,8 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
     Optional<GroupMember> findByGroupAndMember(Group group, Member member);
     List<GroupMember> findByMember(Member member); // 내가 가입한 그룹 조회
     List<GroupMember> findByGroup(Group group); // 그룹 찾기
-    // 그룹 이름 키워드가 포함된 그룹 멤버
-    @Query("SELECT gm.member FROM GroupMember gm JOIN gm.group g WHERE LOWER(g.name) LIKE LOWER(CONCAT('%', :groupNameKeyword, '%')) ESCAPE '!'")
+    // 그룹 이름 키워드가 포함된 그룹 멤버 (프로필 미완성 회원 제외)
+    @Query("SELECT m FROM GroupMember gm JOIN gm.group g JOIN gm.member m WHERE m.profileCompleted = true AND LOWER(g.name) LIKE LOWER(CONCAT('%', :groupNameKeyword, '%')) ESCAPE '!'")
     List<Member> findMembersByGroupNameContaining(@Param("groupNameKeyword") String groupNameKeyword);
 
     @Modifying

@@ -32,6 +32,11 @@ public interface FriendshipRepository extends JpaRepository<Friendship, Long> {
 
     Optional<Friendship> findByMemberAndFriend(Member member, Member friend);
 
+    // 차단 시 두 사람 사이의 친구 관계·친구 요청(모든 상태)을 양방향으로 삭제
+    @Modifying
+    @Query("DELETE FROM Friendship f WHERE (f.member = :a AND f.friend = :b) OR (f.member = :b AND f.friend = :a)")
+    void deleteAllBetween(@Param("a") Member a, @Param("b") Member b);
+
     @Modifying
     @Query("DELETE FROM Friendship f WHERE f.member = :member OR f.friend = :member")
     void deleteAllByMemberOrFriend(@Param("member") Member member);

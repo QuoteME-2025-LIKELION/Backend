@@ -4,13 +4,20 @@ import com.ll.demo.domain.friendship.friendship.repository.FriendshipRepository;
 import com.ll.demo.domain.friendship.friendship.type.FriendshipStatus;
 import com.ll.demo.domain.member.member.entity.Member;
 import com.ll.demo.domain.member.member.repository.MemberRepository;
+import com.ll.demo.domain.member.member.service.MemberAccessService;
 import com.ll.demo.domain.notification.service.NotificationService;
 import com.ll.demo.domain.poke.entity.Poke;
 import com.ll.demo.domain.poke.repository.PokeRepository;
+import com.ll.demo.domain.quote.repository.QuoteRepository;
+import com.ll.demo.global.exceptions.ErrorCode;
 import com.ll.demo.global.exceptions.GlobalException;
+import com.ll.demo.global.time.KstTime;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
 
 @Service
 @RequiredArgsConstructor
@@ -21,35 +28,46 @@ public class PokeService {
     private final MemberRepository memberRepository;
     private final NotificationService notificationService;
     private final FriendshipRepository friendshipRepository;
+    private final MemberAccessService memberAccessService;
+    private final QuoteRepository quoteRepository;
+    private final KstTime kstTime;
 
-    //1. 콕 찌르기 (저장)
+    // 콕 찌르기: 같은 친구에게 하루(KST) 1회, 상대가 오늘 명언을 썼으면 거부
     @Transactional
     public boolean poke(Long senderId, Long receiverId) {
-        // 자기 자신을 찌를 순 없음
         if (senderId.equals(receiverId)) {
-            throw new GlobalException("400", "자기 자신은 찌를 수 없습니다.");
+            throw new GlobalException(ErrorCode.SELF_POKE);
         }
 
         Member sender = memberRepository.findById(senderId)
-                .orElseThrow(() -> new GlobalException("404", "보내는 회원을 찾을 수 없습니다."));
+                .orElseThrow(() -> new GlobalException(ErrorCode.MEMBER_NOT_FOUND));
 
-        Member receiver = memberRepository.findById(receiverId)
-                .orElseThrow(() -> new GlobalException("404", "받는 회원을 찾을 수 없습니다."));
+        // 없는 회원·프로필 미완성·나를 차단한 회원 404, 내가 차단한 회원 403
+        Member receiver = memberAccessService.getInteractableMember(sender, receiverId);
 
         if (!friendshipRepository.existsByMemberAndFriendAndStatus(sender, receiver, FriendshipStatus.ACCEPTED)) {
-            throw new GlobalException("400", "친구만 찌를 수 있습니다.");
+            throw new GlobalException(ErrorCode.NOT_FRIEND);
         }
 
-        // (옵션) 하루에 한 번만 찌르기 가능하게 하려면 여기에 검증 로직 추가
+        LocalDate today = kstTime.today();
+        if (pokeRepository.existsBySenderIdAndReceiverIdAndPokeDate(senderId, receiverId, today)) {
+            throw new GlobalException(ErrorCode.POKE_ALREADY_SENT_TODAY);
+        }
+        if (quoteRepository.existsByAuthorIdAndCreateDateBetween(receiverId, kstTime.startOfToday(), kstTime.endOfToday())) {
+            throw new GlobalException(ErrorCode.RECEIVER_ALREADY_WROTE);
+        }
 
-        Poke poke = Poke.builder()
-                .sender(sender)
-                .receiver(receiver)
-                .build();
+        try {
+            pokeRepository.saveAndFlush(Poke.builder()
+                    .sender(sender)
+                    .receiver(receiver)
+                    .pokeDate(today)
+                    .build());
+        } catch (DataIntegrityViolationException e) {
+            // 동시 요청: 앞선 요청이 먼저 저장됨 (sender, receiver, poke_date 유니크)
+            throw new GlobalException(ErrorCode.POKE_ALREADY_SENT_TODAY);
+        }
 
-        pokeRepository.save(poke);
-
-        // 2. 알림 생성
         notificationService.create(
                 receiver,
                 sender,

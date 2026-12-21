@@ -235,22 +235,4 @@ public class ApiV1MemberController {
         return RsData.of("200-4", new OAuth2TokenRespBody(
                 result.accessToken(), result.refreshToken(), result.newUser(), member.isProfileCompleted(), MemberDto.of(member)));
     }
-
-    // 다른 회원 프로필
-    @RestController
-    @RequestMapping("/api/profile") // 에러가 났던 주소
-    @RequiredArgsConstructor
-    public class MemberController {
-
-        private final MemberService memberService; // 기존에 있던 MemberService 주입
-
-        @GetMapping("/{id}")
-        public ResponseEntity<MemberResponse> getMemberProfile(@PathVariable Long id) {
-            // memberService에서 회원을 찾아 DTO로 변환하여 반환하는 로직 필요
-            Member member = memberRepository.findById(id)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
-
-            return ResponseEntity.ok(new MemberResponse(member));
-        }
-    }
 }

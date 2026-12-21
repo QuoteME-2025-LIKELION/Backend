@@ -1,5 +1,6 @@
 package com.ll.demo.domain.notification.service;
 
+import com.ll.demo.domain.block.service.BlockService;
 import com.ll.demo.domain.member.member.entity.Member;
 import com.ll.demo.domain.notification.dto.NotificationResponse;
 import com.ll.demo.domain.notification.dto.NotificationSettingRequest;
@@ -36,10 +37,11 @@ public class NotificationService {
     private final NotificationSettingRepository notificationSettingRepository;
     private final QuoteRepository quoteRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final BlockService blockService;
 
     // 알림 타입 → 카테고리 매핑
     private static final Map<String, List<String>> CATEGORY_TYPES = Map.of(
-            "GROUP",  List.of("GROUP_INVITE", "GROUP_JOIN_REQUEST", "GROUP_ACCEPT", "GROUP_REJECT", "GROUP_LEAVE", "GROUP_MOTTO"),
+            "GROUP",  List.of("GROUP_INVITE", "GROUP_JOIN_REQUEST", "GROUP_JOIN", "GROUP_ACCEPT", "GROUP_REJECT", "GROUP_LEAVE", "GROUP_MOTTO"),
             "FRIEND", List.of("FRIEND_REQUEST", "FRIEND_ACCEPTED", "FRIEND_REJECTED", "POKE"),
             "TAG",    List.of("TAG", "TAG_REQUEST", "TAG_ACCEPTED")
     );
@@ -49,10 +51,9 @@ public class NotificationService {
     // 알림 타입 → 설정 카테고리 매핑
     private boolean isEnabled(NotificationSetting setting, String type) {
         return switch (type) {
-            case "GROUP_INVITE", "GROUP_JOIN_REQUEST", "GROUP_ACCEPT", "GROUP_REJECT", "GROUP_LEAVE", "GROUP_MOTTO" -> setting.isGroupEnabled();
+            case "GROUP_INVITE", "GROUP_JOIN_REQUEST", "GROUP_JOIN", "GROUP_ACCEPT", "GROUP_REJECT", "GROUP_LEAVE", "GROUP_MOTTO" -> setting.isGroupEnabled();
             case "TAG", "TAG_REQUEST", "TAG_ACCEPTED" -> setting.isTagEnabled();
             case "POKE" -> setting.isFriendEnabled() && setting.isPokeEnabled();
-            case "LIKE" -> setting.isLikeEnabled();
             case "QUOTE_REMINDER" -> setting.isQuoteReminderEnabled();
             case "FRIEND_REQUEST", "FRIEND_ACCEPTED", "FRIEND_REJECTED" -> setting.isFriendEnabled();
             default -> true;
@@ -61,6 +62,11 @@ public class NotificationService {
 
     @Transactional
     public void create(Member receiver, Member sender, String type, String message, Long targetId) {
+        // 차단 관계(양방향)인 두 사람 사이에는 새 알림·푸시를 만들지 않음
+        if (sender != null && blockService.isBlockedEitherWay(sender.getId(), receiver.getId())) {
+            return;
+        }
+
         // 수신자의 알림 설정 확인: 해당 카테고리가 off면 저장하지 않음
         boolean blocked = notificationSettingRepository.findByMember(receiver)
                 .map(setting -> !isEnabled(setting, type))
@@ -97,6 +103,12 @@ public class NotificationService {
             // 특정 타입 정확 조회 (하위 호환)
             notifications = notificationRepository.findByReceiverIdAndTypeOrderByCreateDateDesc(memberId, category);
         }
+
+        // 숨김 알림(좋아요·거절·노출 불가 발신자) 제외
+        Set<Long> hiddenSenderIds = findHiddenSenderIds(memberId);
+        notifications = notifications.stream()
+                .filter(n -> NotificationVisibility.isVisible(n, hiddenSenderIds))
+                .toList();
 
         Map<Long, LocalDate> quoteDates = findQuoteDates(notifications);
 
@@ -140,9 +152,20 @@ public class NotificationService {
         notification.markAsRead();
     }
 
-    // 전체 읽지 않은 알림 개수 (홈 화면 뱃지용)
+    // 전체 읽지 않은 알림 개수 (홈 화면 뱃지용). 목록에서 숨기는 알림은 세지 않음
     public long countUnread(Long memberId) {
-        return notificationRepository.countByReceiverIdAndReadDateIsNull(memberId);
+        return notificationRepository.countVisibleUnread(
+                memberId,
+                NotificationVisibility.HIDDEN_TYPES,
+                NotificationVisibility.GROUP_REJECT_TYPE,
+                NotificationVisibility.INVITE_REJECTED_SUFFIX,
+                NotificationVisibility.JOIN_REJECTED_SUFFIX,
+                NotificationVisibility.inParam(findHiddenSenderIds(memberId)));
+    }
+
+    // 알림을 숨길 발신자 ID: 나와 차단 관계인 회원 (요청당 1회 조회)
+    private Set<Long> findHiddenSenderIds(Long memberId) {
+        return blockService.findBlockRelatedMemberIds(memberId);
     }
 
     // 읽지 않은 콕 찌르기 개수
@@ -171,7 +194,6 @@ public class NotificationService {
         setting.setFriendEnabled(req.friendEnabled());
         setting.setTagEnabled(req.tagEnabled());
         setting.setPokeEnabled(req.pokeEnabled());
-        setting.setLikeEnabled(req.likeEnabled());
         setting.setQuoteReminderEnabled(req.quoteReminderEnabled());
         setting.setMarketingEnabled(req.marketingEnabled());
 

@@ -7,10 +7,17 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
+import java.util.Set;
+
 public interface PokeRepository extends JpaRepository<Poke, Long> {
 
-    // 이미 오늘 찔렀는지 확인 (중복 찌르기 방지용 - 선택 사항)
-    // boolean existsBySenderIdAndReceiverIdAndCreateDateBetween(...) // 이건 나중에 필요하면 추가
+    // 그날(KST) 이미 찔렀는지
+    boolean existsBySenderIdAndReceiverIdAndPokeDate(Long senderId, Long receiverId, LocalDate pokeDate);
+
+    // 그날(KST) 내가 찌른 회원 ID 목록 (unwrittenMembers.pokedToday를 한 번에 채움)
+    @Query("SELECT p.receiver.id FROM Poke p WHERE p.sender.id = :senderId AND p.pokeDate = :pokeDate")
+    Set<Long> findReceiverIdsBySenderIdAndPokeDate(@Param("senderId") Long senderId, @Param("pokeDate") LocalDate pokeDate);
 
     // 내가 받은 콕 찌르기 개수
     long countByReceiverId(Long receiverId);

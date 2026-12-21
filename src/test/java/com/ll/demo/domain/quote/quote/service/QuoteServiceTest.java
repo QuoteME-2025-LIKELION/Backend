@@ -60,6 +60,9 @@ class QuoteServiceTest {
     @Mock private GroupMemberRepository groupMemberRepository;
     @Mock private com.ll.demo.domain.group.group.repository.GroupRepository groupRepository;
     @Mock private GeminiService geminiService;
+    @Mock private com.ll.demo.domain.block.service.BlockService blockService;
+    @Mock private com.ll.demo.domain.report.repository.QuoteReportRepository quoteReportRepository;
+    @Mock private com.ll.demo.domain.poke.repository.PokeRepository pokeRepository;
 
     private Member sender;
     private Quote likedQuote;
@@ -72,6 +75,15 @@ class QuoteServiceTest {
     private Quote testQuote;
     private Member requester;
     private QuoteTagRequest request;
+
+    // 실제 노출 규칙(MemberAccessService)을 mock 저장소 위에서 사용
+    @BeforeEach
+    void wireMemberAccessService() {
+        ReflectionTestUtils.setField(quoteService, "memberAccessService",
+                new com.ll.demo.domain.member.member.service.MemberAccessService(memberRepository, blockService));
+        ReflectionTestUtils.setField(quoteService, "kstTime",
+                new com.ll.demo.global.time.KstTime(java.time.Clock.system(com.ll.demo.global.time.KstTime.ZONE)));
+    }
 
     @BeforeEach
     void setUp() {
@@ -134,22 +146,15 @@ class QuoteServiceTest {
     }
 
     @Test
-    @DisplayName("성공: 좋아요를 누르면 데이터가 저장되고 작성자에게 알림이 가야 한다")
-    void likeQuote_Success_WithNotification() {
+    @DisplayName("성공: 좋아요를 누르면 데이터만 저장되고 작성자에게 알림·푸시는 가지 않는다")
+    void likeQuote_Success_WithoutNotification() {
         when(quoteRepository.findById(100L)).thenReturn(Optional.of(testQuote));
         when(quoteLikeRepository.existsByQuoteAndMember(testQuote, liker)).thenReturn(false);
 
         quoteService.likeQuote(liker, 100L);
 
         verify(quoteLikeRepository, times(1)).save(any());
-
-        verify(notificationService, times(1)).create(
-                eq(author),
-                eq(liker),
-                eq("LIKE"),
-                contains("좋아합니다"),
-                eq(100L)
-        );
+        verifyNoInteractions(notificationService);
     }
 
     @Test

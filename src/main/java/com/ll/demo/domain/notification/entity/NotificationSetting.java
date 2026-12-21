@@ -42,7 +42,8 @@ public class NotificationSetting extends BaseTime {
     @Column(nullable = false)
     private boolean pokeEnabled = true;
 
-    // 좋아요 알림 (LIKE)
+    // 좋아요 알림 (LIKE): 좋아요 알림 제거로 더 이상 읽지 않음.
+    // 기존 테이블의 NOT NULL 컬럼에 값을 채우기 위해서만 유지
     @Builder.Default
     @Column(nullable = false)
     private boolean likeEnabled = true;
@@ -58,7 +59,7 @@ public class NotificationSetting extends BaseTime {
     private boolean marketingEnabled = false;
 
     public static final LocalTime DEFAULT_QUOTE_REMINDER_TIME = LocalTime.of(10, 0);
-    public static final ZoneId REMINDER_ZONE = ZoneId.of("Asia/Seoul");
+    public static final ZoneId REMINDER_ZONE = com.ll.demo.global.time.KstTime.ZONE;
 
     @Column
     private LocalTime quoteReminderTime;

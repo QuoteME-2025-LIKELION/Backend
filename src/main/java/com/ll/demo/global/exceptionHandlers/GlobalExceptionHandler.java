@@ -7,6 +7,7 @@ import com.ll.demo.standard.dto.Empty;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -74,6 +75,14 @@ public class GlobalExceptionHandler {
     @ResponseBody
     public ResponseEntity<RsData<Empty>> handleResponseStatusException(ResponseStatusException ex) {
         return toResponse(ex.getStatusCode(), ex.getReason());
+    }
+
+    // 동시 요청으로 유니크 제약에 걸린 경우 (서비스에서 의미 있는 코드로 바꾸지 못한 나머지)
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    @ResponseBody
+    public ResponseEntity<RsData<Empty>> handleDataIntegrityViolationException(DataIntegrityViolationException ex) {
+        log.warn("Data integrity violation at {}: {}", rq.getCurrentUrlPath(), ex.getMostSpecificCause().getMessage());
+        return toResponse(HttpStatus.CONFLICT, "이미 처리된 요청입니다.");
     }
 
     // Spring MVC 표준 예외 (상태 코드를 스스로 갖는 것들)

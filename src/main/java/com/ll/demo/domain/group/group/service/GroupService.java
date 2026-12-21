@@ -12,6 +12,7 @@ import com.ll.demo.domain.group.group.repository.GroupRepository;
 import com.ll.demo.domain.member.member.entity.Member;
 import com.ll.demo.domain.notification.repository.NotificationRepository;
 import com.ll.demo.domain.member.member.repository.MemberRepository;
+import com.ll.demo.domain.member.member.service.MemberAccessService;
 import com.ll.demo.domain.group.group.entity.JoinStatus;
 import com.ll.demo.domain.group.group.entity.GroupJoinRequest;
 import com.ll.demo.domain.group.group.dto.GroupDetailResponse;
@@ -43,8 +44,10 @@ public class GroupService {
     private final QuoteRepository quoteRepository;
     private final NotificationService notificationService;
     private final NotificationRepository notificationRepository;
+    private final MemberAccessService memberAccessService;
+    private final com.ll.demo.domain.group.group.repository.GroupInviteLinkRepository groupInviteLinkRepository;
 
-    private static final int MAX_GROUP_MEMBERS = 5;
+    public static final int MAX_GROUP_MEMBERS = 5;
     private static final String CAPACITY_ERROR = "최대 인원 5명이 가득 차 들어갈 수 없어요";
 
     private void validateGroupCapacity(Group group) {
@@ -116,8 +119,8 @@ public class GroupService {
             throw new GlobalException("403", "권한이 없습니다.");
         }
 
-        Member friend = memberRepository.findById(friendId)
-                .orElseThrow(() -> new GlobalException("404", "초대할 회원을 찾을 수 없습니다."));
+        // 없는 회원·프로필 미완성은 404 MEMBER_NOT_FOUND
+        Member friend = memberAccessService.getInteractableMember(requester, friendId);
 
         if (!friendshipRepository.existsByMemberAndFriendAndStatus(requester, friend, FriendshipStatus.ACCEPTED)) {
             throw new GlobalException("400-2", "친구 관계인 회원만 초대할 수 있습니다.");
@@ -432,6 +435,7 @@ public class GroupService {
         return groupJoinRequestRepository
                 .findAllByGroupAndStatusAndType(group, JoinStatus.PENDING, InviteType.JOIN_REQUEST)
                 .stream()
+                .filter(r -> MemberAccessService.isExposable(r.getRequester()))
                 .map(GroupJoinRequestResponse::from)
                 .toList();
     }
@@ -447,7 +451,9 @@ public class GroupService {
 
         long totalQuoteCount = quoteRepository.countByAuthorIn(members);
 
+        // 멤버 목록에는 프로필 미완성 회원을 노출하지 않음 (memberCount는 정원 기준이라 실제 인원 유지)
         List<GroupDetailResponse.MemberInfo> memberInfos = members.stream()
+                .filter(MemberAccessService::isExposable)
                 .map(m -> new GroupDetailResponse.MemberInfo(
                         m.getId(),
                         m.getNickname(),

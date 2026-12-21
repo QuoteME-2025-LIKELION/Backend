@@ -6,6 +6,7 @@ import com.ll.demo.domain.friendship.friendship.repository.FriendshipRepository;
 import com.ll.demo.domain.friendship.friendship.type.FriendshipStatus;
 import com.ll.demo.domain.member.member.entity.Member;
 import com.ll.demo.domain.member.member.repository.MemberRepository;
+import com.ll.demo.domain.member.member.service.MemberAccessService;
 import com.ll.demo.domain.notification.repository.NotificationRepository;
 import com.ll.demo.domain.notification.service.NotificationService;
 import com.ll.demo.domain.friendship.friendship.type.FriendRequestDirection;
@@ -28,16 +29,16 @@ public class FriendshipService {
     private final MemberRepository memberRepository;
     private final NotificationService notificationService;
     private final NotificationRepository notificationRepository;
+    private final MemberAccessService memberAccessService;
 
     // 친구 요청 전송 (단방향 REQUESTED)
     @Transactional
     public void sendFriendRequest(Member requester, Long targetId) {
-        Member target = memberRepository.findById(targetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "대상 회원을 찾을 수 없습니다."));
-
         if (requester.getId().equals(targetId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "자기 자신에게 요청할 수 없습니다.");
         }
+        // 없는 회원·프로필 미완성은 404 MEMBER_NOT_FOUND
+        Member target = memberAccessService.getInteractableMember(requester, targetId);
 
         Friendship sent = friendshipRepository.findByMemberAndFriend(requester, target).orElse(null);
         Friendship received = friendshipRepository.findByMemberAndFriend(target, requester).orElse(null);
@@ -72,13 +73,16 @@ public class FriendshipService {
 
     // 친구 요청 목록 조회 (받은 요청 + 보낸 요청)
     public List<FriendRequestResponse> getFriendRequests(Member member) {
+        // 상대가 노출 불가(프로필 미완성)면 목록에서 제외
         Stream<FriendRequestResponse> received = friendshipRepository
                 .findByFriendAndStatus(member, FriendshipStatus.REQUESTED)
                 .stream()
+                .filter(f -> MemberAccessService.isExposable(f.getMember()))
                 .map(f -> FriendRequestResponse.from(f, FriendRequestDirection.RECEIVED));
         Stream<FriendRequestResponse> sent = friendshipRepository
                 .findAllByMemberAndStatus(member, FriendshipStatus.REQUESTED)
                 .stream()
+                .filter(f -> MemberAccessService.isExposable(f.getFriend()))
                 .map(f -> FriendRequestResponse.from(f, FriendRequestDirection.SENT));
         return Stream.concat(received, sent).toList();
     }

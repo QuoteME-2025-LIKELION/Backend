@@ -19,12 +19,13 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     // List<Member> findByNicknameContainingOrEmailContaining(String nicknameKeyword, String emailKeyword);
     // 부분 검색
     @Query("""
-        SELECT m FROM Member m 
-        WHERE LOWER(m.nickname) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!'
+        SELECT m FROM Member m
+        WHERE m.profileCompleted = true
+        AND (LOWER(m.nickname) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!'
         OR LOWER(m.email) LIKE LOWER(CONCAT(:keyword, '@%')) ESCAPE '!'
-        OR LOWER(m.email) LIKE LOWER(CONCAT('%', :keyword, '@%')) ESCAPE '!'
+        OR LOWER(m.email) LIKE LOWER(CONCAT('%', :keyword, '@%')) ESCAPE '!')
     """)
-    // keyword는 '!'로 LIKE 이스케이프(!, %, _)된 값이어야 함
+    // keyword는 '!'로 LIKE 이스케이프(!, %, _)된 값이어야 함. 프로필 미완성 회원은 제외
     List<Member> searchMembersByNicknameOrEmailUsername(@Param("keyword") String keyword);
 
     @Query("SELECT m FROM Member m WHERE m.provider <> com.ll.demo.domain.member.member.type.MemberProvider.LOCAL AND m.providerId IS NOT NULL")

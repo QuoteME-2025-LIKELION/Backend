@@ -195,6 +195,7 @@ public class MemberService {
         List<Friendship> friendships = friendshipRepository.findAllByMemberAndStatus(member, FriendshipStatus.ACCEPTED);
 
         return friendships.stream()
+                .filter(friendship -> MemberAccessService.isExposable(friendship.getFriend()))
                 .map(friendship -> {
                     Member friend = friendship.getFriend();
                     return FriendResponse.of(friend, false);

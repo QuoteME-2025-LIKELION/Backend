@@ -8,13 +8,17 @@ import com.ll.demo.domain.group.group.repository.GroupMemberRepository;
 import com.ll.demo.domain.group.group.repository.GroupRepository;
 import com.ll.demo.domain.member.member.entity.Member;
 import com.ll.demo.domain.member.member.repository.MemberRepository;
+import com.ll.demo.domain.member.member.service.MemberAccessService;
 import com.ll.demo.domain.member.member.service.MemberService;
 import com.ll.demo.domain.notification.service.NotificationService;
 import com.ll.demo.domain.quote.dto.*;
 import com.ll.demo.domain.quote.entity.*;
 import com.ll.demo.domain.quote.repository.*;
 import com.ll.demo.global.dto.PagedResponse;
+import com.ll.demo.global.exceptions.ErrorCode;
 import com.ll.demo.global.exceptions.GlobalException;
+import com.ll.demo.global.time.KstTime;
+import com.ll.demo.domain.poke.repository.PokeRepository;
 import com.ll.demo.global.security.SecurityUser;
 import com.ll.demo.domain.friendship.friendship.type.FriendshipStatus;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +55,10 @@ public class QuoteService {
     private final GroupMemberRepository groupMemberRepository;
     private final GroupRepository groupRepository;
     private final BookmarkRepository bookmarkRepository;
+    private final MemberAccessService memberAccessService;
+    private final PokeRepository pokeRepository;
+    private final KstTime kstTime;
+    private final com.ll.demo.domain.report.repository.QuoteReportRepository quoteReportRepository;
     //  입력 검증
 
     /** 검증: 30자 초과 불가, 초성만 불가 (이모지·숫자·특수문자는 허용) */
@@ -129,9 +137,11 @@ public class QuoteService {
 
         if (taggedMemberIds != null && !taggedMemberIds.isEmpty()) {
             for (Long memberId : taggedMemberIds.stream().distinct().toList()) {
-                Member taggedMember = memberRepository.findById(memberId)
-                        .orElseThrow(() -> new GlobalException("404", "태그된 회원을 찾을 수 없습니다."));
-
+                if (author.getId().equals(memberId)) {
+                    throw new GlobalException("400", "본인은 태그할 수 없습니다.");
+                }
+                // 없는 회원·프로필 미완성은 404 MEMBER_NOT_FOUND
+                Member taggedMember = memberAccessService.getInteractableMember(author, memberId);
                 validateTagTarget(author, taggedMember);
                 quoteTagRepository.save(new QuoteTag(quote, taggedMember));
 
@@ -396,11 +406,17 @@ public class QuoteService {
 
         if (taggedMemberIds != null && !taggedMemberIds.isEmpty()) {
             for (Long memberId : taggedMemberIds.stream().distinct().toList()) {
-                Member taggedMember = memberRepository.findById(memberId)
-                        .orElseThrow(() -> new GlobalException("404", "존재하지 않는 회원입니다."));
-
                 // 태그 요청 수락으로 이미 태그된 회원은 친구가 아니어도 유지
-                if (!previousTaggedMemberIds.contains(memberId)) {
+                Member taggedMember;
+                if (previousTaggedMemberIds.contains(memberId)) {
+                    taggedMember = memberRepository.findById(memberId)
+                            .orElseThrow(() -> new GlobalException(ErrorCode.MEMBER_NOT_FOUND));
+                } else {
+                    if (quote.getAuthor().getId().equals(memberId)) {
+                        throw new GlobalException("400", "본인은 태그할 수 없습니다.");
+                    }
+                    // 새로 지정하는 대상: 없는 회원·프로필 미완성은 404 MEMBER_NOT_FOUND
+                    taggedMember = memberAccessService.getInteractableMember(quote.getAuthor(), memberId);
                     validateTagTarget(quote.getAuthor(), taggedMember);
                 }
                 quoteTagRepository.save(new QuoteTag(quote, taggedMember));
@@ -442,6 +458,7 @@ public class QuoteService {
         if (quote.getAuthor().getId().equals(requesterId)) {
             throw new GlobalException("400", "본인 글에는 태그 요청을 할 수 없습니다.");
         }
+        memberAccessService.checkInteractable(requester, quote.getAuthor());
 
         QuoteTagRequest existing = quoteTagRequestRepository.findByQuoteAndRequester(quote, requester).orElse(null);
         if (existing != null && existing.getStatus() != TagRequestStatus.REJECTED) {

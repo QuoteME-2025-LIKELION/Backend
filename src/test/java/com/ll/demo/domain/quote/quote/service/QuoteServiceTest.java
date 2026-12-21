@@ -60,6 +60,9 @@ class QuoteServiceTest {
     @Mock private GroupMemberRepository groupMemberRepository;
     @Mock private com.ll.demo.domain.group.group.repository.GroupRepository groupRepository;
     @Mock private GeminiService geminiService;
+    @Mock private com.ll.demo.domain.block.service.BlockService blockService;
+    @Mock private com.ll.demo.domain.report.repository.QuoteReportRepository quoteReportRepository;
+    @Mock private com.ll.demo.domain.poke.repository.PokeRepository pokeRepository;
 
     private Member sender;
     private Quote likedQuote;
@@ -72,6 +75,15 @@ class QuoteServiceTest {
     private Quote testQuote;
     private Member requester;
     private QuoteTagRequest request;
+
+    // 실제 노출 규칙(MemberAccessService)을 mock 저장소 위에서 사용
+    @BeforeEach
+    void wireMemberAccessService() {
+        ReflectionTestUtils.setField(quoteService, "memberAccessService",
+                new com.ll.demo.domain.member.member.service.MemberAccessService(memberRepository, blockService));
+        ReflectionTestUtils.setField(quoteService, "kstTime",
+                new com.ll.demo.global.time.KstTime(java.time.Clock.system(com.ll.demo.global.time.KstTime.ZONE)));
+    }
 
     @BeforeEach
     void setUp() {

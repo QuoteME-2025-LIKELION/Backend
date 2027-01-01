@@ -91,6 +91,51 @@ class NotificationServiceTest {
     }
 
     @Test
+    @DisplayName("성공: 그룹 초대 알림은 targetId(그룹)와 별도로 발신자 ID와 프로필 사진을 내려준다")
+    void findMyNotifications_includesSender() {
+        sender.setProfileImage("https://example.com/sender.png");
+        Notification invite = Notification.builder()
+                .type("GROUP_INVITE").targetId(77L).receiver(receiver).sender(sender).message("초대").build();
+        ReflectionTestUtils.setField(invite, "createDate", java.time.LocalDateTime.now());
+        when(notificationRepository.findByReceiverIdOrderByCreateDateDesc(1L)).thenReturn(List.of(invite));
+
+        NotificationResponse response = notificationService.findMyNotifications(1L, null).get(0);
+
+        assertThat(response.targetId()).isEqualTo(77L);
+        assertThat(response.senderId()).isEqualTo(2L);
+        assertThat(response.senderProfileImage()).isEqualTo("https://example.com/sender.png");
+    }
+
+    @Test
+    @DisplayName("성공: 프로필 사진을 제거한 발신자(빈 문자열)는 senderProfileImage가 null이다")
+    void response_blankProfileImageIsNull() {
+        sender.setProfileImage("");
+        Notification poke = Notification.builder()
+                .type("POKE").targetId(2L).receiver(receiver).sender(sender).message("콕!").build();
+        ReflectionTestUtils.setField(poke, "createDate", java.time.LocalDateTime.now());
+
+        NotificationResponse response = new NotificationResponse(poke);
+
+        assertThat(response.senderId()).isEqualTo(2L);
+        assertThat(response.senderProfileImage()).isNull();
+    }
+
+    @Test
+    @DisplayName("성공: 발신자가 없는 알림은 발신자 필드가 모두 null이다")
+    void response_withoutSender() {
+        Notification motto = Notification.builder()
+                .type("GROUP_MOTTO").targetId(77L).receiver(receiver).message("변경").build();
+        ReflectionTestUtils.setField(motto, "createDate", java.time.LocalDateTime.now());
+
+        NotificationResponse response = new NotificationResponse(motto);
+
+        assertThat(response.senderId()).isNull();
+        assertThat(response.senderName()).isNull();
+        assertThat(response.senderProfileImage()).isNull();
+        assertThat(response.targetId()).isEqualTo(77L);
+    }
+
+    @Test
     @DisplayName("성공: 읽음 처리 시 readDate가 생성되고 isRead가 true가 되어야 한다")
     void markAsRead_Success() {
         // given

@@ -307,10 +307,14 @@ Base Path: `/api/notifications`
 
 ### NotificationResponse
 ```json
-{ "id": Long, "type": String, "message": String, "targetId": Long, "senderName": String, "createDate": String, "isRead": Boolean }
+{ "id": Long, "type": String, "message": String, "targetId": Long, "senderId": Long, "senderName": String, "senderProfileImage": String, "createDate": String, "isRead": Boolean }
 ```
 
-타입 `QUOTE_REMINDER`(오늘의 명언 작성 알림)는 발신자가 없어 `senderName`과 `targetId`가 `null`이며, 카테고리 필터에는 포함되지 않고 전체 조회에서만 나온다.
+타입 `QUOTE_REMINDER`(오늘의 명언 작성 알림)는 발신자가 없어 `senderId`, `senderName`, `senderProfileImage`, `targetId`가 모두 `null`이며, 카테고리 필터에는 포함되지 않고 전체 조회에서만 나온다.
+
+- `senderId`: 알림을 보낸 회원 ID. 모든 타입에서 같은 의미이며, 화면 이동에는 기존처럼 `targetId`를 쓴다
+- `senderProfileImage`: 보낸 회원의 현재 프로필 사진 URL. 친구가 아니어도 내려가며, 사진이 없으면 `null`
+- `GROUP_MOTTO`(그룹 메시지 변경)도 발신자를 저장하지 않아 `senderId`, `senderName`, `senderProfileImage`가 `null`이다 (`targetId`는 그룹 ID)
 
 - `GROUP_JOIN`: 초대 링크로 누군가 그룹에 들어왔을 때 기존 그룹원에게 가는 알림 ("○○님이 그룹에 참여했습니다."). `GROUP` 카테고리, groupEnabled 설정을 따른다. `targetId`는 그룹 ID
 - 더 이상 만들지 않는 알림: 좋아요(`LIKE`), 친구 요청 거절(`FRIEND_REJECTED`), 그룹 초대 거절·가입 요청 거절(`GROUP_REJECT` 중 거절 문구). 그룹장의 초대 취소 알림(`GROUP_REJECT`)은 그대로 보낸다
